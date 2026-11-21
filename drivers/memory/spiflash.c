@@ -408,10 +408,10 @@ static int mp_spiflash_cache_flush_internal(mp_spiflash_t *self) {
         return 0;
     }
 
-    self->flags &= ~1;
-
     mp_spiflash_cache_t *cache = self->config->cache;
 
+    // The cache stays dirty until erase and write succeed, so a failure is
+    // reported again by the next flush.
     // Erase sector
     int ret = mp_spiflash_erase_block_internal(self, cache->block * SECTOR_SIZE);
     if (ret != 0) {
@@ -426,6 +426,7 @@ static int mp_spiflash_cache_flush_internal(mp_spiflash_t *self) {
             return ret;
         }
     }
+    self->flags &= ~1;
     #endif
     return 0;
 }
@@ -454,7 +455,10 @@ static int mp_spiflash_cached_write_part(mp_spiflash_t *self, uint32_t addr, siz
     // Acquire the sector buffer
     if (cache->user != self) {
         if (cache->user != NULL) {
-            mp_spiflash_cache_flush(cache->user);
+            int ret = mp_spiflash_cache_flush(cache->user);
+            if (ret != 0) {
+                return ret;
+            }
         }
         cache->user = self;
         cache->block = 0xffffffff;

@@ -24,6 +24,7 @@
  * THE SOFTWARE.
  */
 
+#include "py/mperrno.h"
 #include "py/mphal.h"
 #include "py/objstr.h"
 #include "py/runtime.h"
@@ -72,13 +73,19 @@
 
 #if MICROPY_PY_OS_SYNC
 // sync()
-// Sync all filesystems.
+// Sync all filesystems, then raise OSError(EIO) if any of them failed.
 static mp_obj_t mp_os_sync(void) {
     #if MICROPY_VFS_FAT
+    bool failed = false;
     for (mp_vfs_mount_t *vfs = MP_STATE_VM(vfs_mount_table); vfs != NULL; vfs = vfs->next) {
         if (mp_obj_is_type(vfs->obj, &mp_fat_vfs_type)) {
-            disk_ioctl(MP_OBJ_TO_PTR(vfs->obj), CTRL_SYNC, NULL);
+            if (disk_ioctl(MP_OBJ_TO_PTR(vfs->obj), CTRL_SYNC, NULL) != RES_OK) {
+                failed = true;
+            }
         }
+    }
+    if (failed) {
+        mp_raise_OSError(MP_EIO);
     }
     #endif
     return mp_const_none;
