@@ -25,6 +25,7 @@
  */
 
 #include "py/mphal.h"
+#include "py/runtime.h"
 #include "rtc.h"
 #include "rng.h"
 
@@ -48,7 +49,7 @@ uint32_t rng_get(void) {
     uint32_t start = HAL_GetTick();
     while (!(RNG->SR & RNG_SR_DRDY)) {
         if (HAL_GetTick() - start >= RNG_TIMEOUT_MS) {
-            return 0;
+            mp_raise_msg(&mp_type_OSError, MP_ERROR_TEXT("RNG failed"));
         }
     }
 
