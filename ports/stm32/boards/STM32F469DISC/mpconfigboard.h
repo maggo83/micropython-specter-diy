@@ -5,7 +5,9 @@ void STM32F469DISC_board_early_init(void);
 #define MICROPY_HW_BOARD_NAME       "F469DISC"
 #define MICROPY_HW_MCU_NAME         "STM32F469"
 
-#define MICROPY_HW_ENABLE_INTERNAL_FLASH_STORAGE (1)
+// Internal flash holds no filesystem; sectors 2 and 3 are the record store
+// (usermods/record_flash) and the firmware starts at sector 4.
+#define MICROPY_HW_ENABLE_INTERNAL_FLASH_STORAGE (0)
 #define MICROPY_HW_HAS_SWITCH       (1)
 #define MICROPY_HW_HAS_FLASH        (1)
 #define MICROPY_HW_ENABLE_RNG       (1)
@@ -15,6 +17,8 @@ void STM32F469DISC_board_early_init(void);
 #define MICROPY_PY_UCRYPTOLIB_CONSTS (1)
 
 // QSPI flash storage configuration
+// storage.c reads and writes the block device through the cached
+// spi_bdev_readblocks()/writeblocks(), which exist only with the cache.
 #if !BUILDING_MBOOT
 #define MICROPY_HW_SPIFLASH_ENABLE_CACHE    (1)
 #endif
@@ -31,26 +35,15 @@ void STM32F469DISC_board_early_init(void);
 #define MICROPY_HW_QSPIFLASH_IO2            (pyb_pin_QSPI_D2)
 #define MICROPY_HW_QSPIFLASH_IO3            (pyb_pin_QSPI_D3)
 
-// QSPI flash block device configuration
+// QSPI flash is the only block device. Startup mounts it as littlefs through
+// the extended block protocol.
 extern const struct _mp_spiflash_config_t spiflash_config;
 extern struct _spi_bdev_t spi_bdev;
-//#define MICROPY_HW_BDEV_SPIFLASH    (&spi_bdev)
-//#define MICROPY_HW_BDEV_SPIFLASH_CONFIG (&spiflash_config)
-//#define MICROPY_HW_BDEV_SPIFLASH_SIZE_BYTES (MICROPY_HW_SPIFLASH_SIZE_BITS / 8)
-//#define MICROPY_HW_BDEV_SPIFLASH_EXTENDED (&spi_bdev) // for extended block protocol
-
-// Block device 2 is the QSPI flash, used for the second filesystem
-#define MICROPY_HW_BDEV2_IOCTL(op, arg) ( \
-    (op) == BDEV_IOCTL_NUM_BLOCKS ? (MICROPY_HW_SPIFLASH_SIZE_BITS / 8 / FLASH_BLOCK_SIZE) : \
-    (op) == BDEV_IOCTL_INIT ? spi_bdev_ioctl(&spi_bdev, (op), (uint32_t)&spiflash_config) : \
-    spi_bdev_ioctl(&spi_bdev, (op), (arg)) \
-    )
-#define MICROPY_HW_BDEV2_READBLOCKS(dest, bl, n) spi_bdev_readblocks(&spi_bdev, (dest), (bl), (n))
-#define MICROPY_HW_BDEV2_WRITEBLOCKS(src, bl, n) spi_bdev_writeblocks(&spi_bdev, (src), (bl), (n))
-// The volume label used when creating the secondary flash filesystem
-#define MICROPY_HW_FLASH_FS2_LABEL "pybqspi"
-// The mount point for the secondary flash filesystem
-#define MICROPY_HW_FLASH_FS2_MOUNT_POINT "/qspi"
+#define MICROPY_HW_BDEV_SPIFLASH    (&spi_bdev)
+#define MICROPY_HW_BDEV_SPIFLASH_CONFIG (&spiflash_config)
+#define MICROPY_HW_BDEV_SPIFLASH_SIZE_BYTES (MICROPY_HW_SPIFLASH_SIZE_BITS / 8)
+#define MICROPY_HW_BDEV_SPIFLASH_EXTENDED (&spi_bdev)
+#define MICROPY_HW_FLASH_MOUNT_AT_BOOT (0)
 
 #ifndef MODULE_SECP256K1_ENABLED
 #define MODULE_SECP256K1_ENABLED    (1)

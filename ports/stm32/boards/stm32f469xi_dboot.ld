@@ -8,11 +8,11 @@ MEMORY
     FLASH (rx)       : ORIGIN = 0x08000000, LENGTH = 2048K /* Entire flash */
     FLASH_START (rx) : ORIGIN = 0x08000000, LENGTH = 16K   /* Sector 0 */
     FLASH_RSV (r)    : ORIGIN = 0x08004000, LENGTH = 16K   /* Sector 1 (reserved) */
-    FLASH_FS (r)     : ORIGIN = 0x08008000, LENGTH = 96K   /* Sectors 2 - 4 */
-    FLASH_TEXT (rx)  : ORIGIN = 0x08020000, LENGTH = 1664K /* Sectors 5 - 21 */
+    FLASH_RECORDS (r): ORIGIN = 0x08008000, LENGTH = 32K   /* Sectors 2, 3: record store */
+    FLASH_TEXT (rx)  : ORIGIN = 0x08010000, LENGTH = 1728K /* Sectors 4 - 21 */
     FLASH_BOOT1 (rx) : ORIGIN = 0x081C0000, LENGTH = 128K  /* Sector 22 */
     FLASH_BOOT2 (rx) : ORIGIN = 0x081E0000, LENGTH = 128K  /* Sector 23 */
-    DTCM (rw)        : ORIGIN = 0x10000000, LENGTH = 64K   /* CCM RAM used for storage cache */
+    DTCM (rw)        : ORIGIN = 0x10000000, LENGTH = 64K   /* CCM RAM */
     RAM (xrw)        : ORIGIN = 0x20000000, LENGTH = 320K  /* SRAM1, SRAM2, SRAM3 */
 }
 
@@ -31,8 +31,6 @@ _ram_end = ORIGIN(RAM) + LENGTH(RAM);
 _heap_start = _ebss; /* heap starts just after statically allocated memory */
 _heap_end = _sstack;
 
-/* Filesystem cache in RAM, and storage in flash */
-_micropy_hw_internal_flash_storage_ram_cache_start = ORIGIN(DTCM);
-_micropy_hw_internal_flash_storage_ram_cache_end = ORIGIN(DTCM) + LENGTH(DTCM);
-_micropy_hw_internal_flash_storage_start = ORIGIN(FLASH_FS);
-_micropy_hw_internal_flash_storage_end = ORIGIN(FLASH_FS) + LENGTH(FLASH_FS);
+/* Two flash sectors for the record store (usermods/record_flash) */
+_specter_records_start = ORIGIN(FLASH_RECORDS);
+_specter_records_end = ORIGIN(FLASH_RECORDS) + LENGTH(FLASH_RECORDS);
