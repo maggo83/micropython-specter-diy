@@ -32,29 +32,78 @@
 #if MICROPY_HW_ENABLE_RNG
 
 #define RNG_TIMEOUT_MS (10)
+// A seed error that persists across restarts means a faulty noise source.
+#define RNG_SEED_ERROR_RESTARTS (3)
+#define RNG_SR_SEED_ERROR (RNG_SR_SECS | RNG_SR_SEIS)
 
-uint32_t rng_get(void) {
-    // Enable the RNG peripheral if it's not already enabled
-    if (!(RNG->CR & RNG_CR_RNGEN)) {
-        #if defined(STM32H7)
-        // Set RNG Clock source
-        __HAL_RCC_PLLCLKOUT_ENABLE(RCC_PLL1_DIVQ);
-        __HAL_RCC_RNG_CONFIG(RCC_RNGCLKSOURCE_PLL);
-        #endif
-        __HAL_RCC_RNG_CLK_ENABLE();
-        RNG->CR |= RNG_CR_RNGEN;
-    }
+// Continuous test required by the reference manual: the first word after
+// enabling is kept only for comparison, and two equal consecutive words
+// mean the generator has failed.
+static bool rng_have_previous;
+static uint32_t rng_previous;
 
-    // Wait for a new random number to be ready, takes on the order of 10us
+static void rng_enable(void) {
+    #if defined(STM32H7)
+    // Set RNG Clock source
+    __HAL_RCC_PLLCLKOUT_ENABLE(RCC_PLL1_DIVQ);
+    __HAL_RCC_RNG_CONFIG(RCC_RNGCLKSOURCE_PLL);
+    #endif
+    __HAL_RCC_RNG_CLK_ENABLE();
+    RNG->CR |= RNG_CR_RNGEN;
+    rng_have_previous = false;
+}
+
+static uint32_t rng_wait(void) {
+    // A new word takes on the order of 10us.
     uint32_t start = HAL_GetTick();
-    while (!(RNG->SR & RNG_SR_DRDY)) {
+    for (;;) {
+        uint32_t status = RNG->SR;
+        if (status & (RNG_SR_DRDY | RNG_SR_SEED_ERROR | RNG_SR_CECS)) {
+            return status;
+        }
         if (HAL_GetTick() - start >= RNG_TIMEOUT_MS) {
             mp_raise_msg(&mp_type_OSError, MP_ERROR_TEXT("RNG failed"));
         }
     }
+}
 
-    // Get and return the new random number
-    return RNG->DR;
+// Return one hardware random word, or raise OSError. The data register is
+// never returned while a seed or clock error is reported, as the reference
+// manual requires. A seed error restarts the generator, a clock error fails.
+uint32_t rng_get(void) {
+    if (!(RNG->CR & RNG_CR_RNGEN)) {
+        rng_enable();
+    }
+    unsigned int restarts = 0;
+    for (;;) {
+        uint32_t status = rng_wait();
+        uint32_t value = RNG->DR;
+        // An error raised while the word was read also invalidates it.
+        status |= RNG->SR;
+        if (status & RNG_SR_CECS) {
+            mp_raise_msg(&mp_type_OSError, MP_ERROR_TEXT("RNG clock error"));
+        }
+        if (status & RNG_SR_SEED_ERROR) {
+            if (restarts++ == RNG_SEED_ERROR_RESTARTS) {
+                mp_raise_msg(&mp_type_OSError, MP_ERROR_TEXT("RNG seed error"));
+            }
+            // SEIS is cleared by writing 0; writing 1 leaves CEIS unchanged.
+            RNG->SR = ~RNG_SR_SEIS;
+            RNG->CR &= ~RNG_CR_RNGEN;
+            rng_enable();
+            continue;
+        }
+        if (!rng_have_previous) {
+            rng_previous = value;
+            rng_have_previous = true;
+            continue;
+        }
+        if (value == rng_previous) {
+            mp_raise_msg(&mp_type_OSError, MP_ERROR_TEXT("RNG repeated output"));
+        }
+        rng_previous = value;
+        return value;
+    }
 }
 
 // Return a 30-bit hardware generated random number.
